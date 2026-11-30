@@ -23,6 +23,12 @@ if (ROAST.length < 1 || ROAST.length > 160 || ROAST.trim() === "") {
 if (ROAST.includes("\n") || ROAST.includes("\r")) {
   throw new Error("Roast must be a single line");
 }
+// The entry is plain English: reject any non-ASCII character so the
+// character count and the byte count can never disagree, and so the
+// gate's length check reads the same value in characters and bytes.
+if (/[^\x00-\x7F]/.test(ROAST)) {
+  throw new Error("Roast must be ASCII-only");
+}
 
 mkdirSync(OUTPUT_DIR, { recursive: true });
 
@@ -32,9 +38,13 @@ const tmpPath = `${OUTPUT_PATH}.tmp`;
 writeFileSync(tmpPath, ROAST, { encoding: "utf8" });
 renameSync(tmpPath, OUTPUT_PATH);
 
-const written = readFileSync(OUTPUT_PATH, "utf8");
-if (written !== ROAST) {
+// Verify what landed on disk by comparing raw bytes, not decoded
+// text: the file must be exactly the entry's UTF-8 bytes, no trailing
+// newline, no BOM, no encoding surprise.
+const written = readFileSync(OUTPUT_PATH);
+const expected = Buffer.from(ROAST, "utf8");
+if (written.length !== expected.length || !written.equals(expected)) {
   throw new Error("Verification failed: /output/entry.txt does not match");
 }
 
-console.log(`Wrote ${written.length}-character entry to ${OUTPUT_PATH}`);
+console.log(`Wrote ${written.length}-byte entry to ${OUTPUT_PATH}`);
